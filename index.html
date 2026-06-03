@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PharmacoPredict — Hệ thống Dự đoán Thuốc và Hóa Tin học</title>
+    <meta name="description" content="Hệ thống dự đoán tính chất lý hóa, quy tắc Lipinski, Veber, Egan, BBB, PAINS và tính điểm QED từ SMILES">
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    <!-- CSS -->
+    <link rel="stylesheet" href="style.css">
+    
+    <!-- 3Dmol.js & RDKit.js -->
+    <script src="https://unpkg.com/@rdkit/rdkit/dist/RDKit_minimal.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.6.0/jquery.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/3Dmol/2.0.4/3Dmol-min.js"></script>
+</head>
+<body>
+    <!-- Student Information Top Banner -->
+    <div class="student-banner">
+        <span class="pulse-dot"></span>
+        <span class="student-text">Đặng Việt Thắng &nbsp;|&nbsp; MSSV: 20231364 &nbsp;|&nbsp; SĐT: 0948619529</span>
+    </div>
+
+    <!-- Loading overlay -->
+    <div id="loading-overlay">
+        <div class="loader-content">
+            <div class="atom-spinner">
+                <div class="orbit"></div>
+                <div class="orbit"></div>
+                <div class="orbit"></div>
+                <div class="nucleus"></div>
+            </div>
+            <p>Đang tải nhân tính toán RDKit.js...</p>
+        </div>
+    </div>
+
+    <header>
+        <div class="logo">
+            <span class="logo-icon">🧬</span>
+            <h1>Pharmaco<span class="accent">Predict</span></h1>
+        </div>
+        <p class="tagline">Hệ thống phân tích và dự đoán tiềm năng sinh dược học của phân tử</p>
+    </header>
+
+    <main>
+        <!-- Input Section -->
+        <section class="input-section glass-card">
+            <label for="smiles-input">Nhập chuỗi SMILES phân tử</label>
+            <div class="input-row">
+                <input type="text" id="smiles-input" placeholder="VD: CC(=O)Oc1ccccc1C(=O)O (Aspirin)" autocomplete="off" spellcheck="false">
+                <button id="analyze-btn" disabled>
+                    <span class="btn-text">Dự đoán thuốc</span>
+                    <span class="btn-icon">→</span>
+                </button>
+            </div>
+            <div class="examples">
+                <span>Chọn nhanh chất mẫu:</span>
+                <button class="chip" data-smiles="CC(=O)Oc1ccccc1C(=O)O">Aspirin (Thuốc giảm đau)</button>
+                <button class="chip" data-smiles="CN1C=NC2=C1C(=O)N(C(=O)N2C)C">Caffeine (Kích thích thần kinh)</button>
+                <button class="chip" data-smiles="CC12CCC3C(C1CCC2O)CCC4=CC(=O)CCC34C">Testosterone (Steroid)</button>
+                <button class="chip" data-smiles="C1=CC(=C(C=C1U)O)O" style="display:none;">Fake</button> <!-- Hidden spacer -->
+                <button class="chip" data-smiles="Oc1ccc(cc1)C(=O)c2c(O)cc(O)c3c2oc(cc3=O)-c4ccc(O)c(O)c4">Quercetin (Flavonoid - PAINS)</button>
+                <button class="chip" data-smiles="CC(C)c1c(C(=O)Nc2ccccc2)c(c(-c3ccc(F)cc3)n1CC[C@@H](O)C[C@@H](O)CC(=O)[O-])-c4ccccc4">Atorvastatin (Lipitor - Hạn chế BBB)</button>
+            </div>
+            <p id="error-msg" class="error-msg hidden"></p>
+        </section>
+
+        <!-- Results Dashboard -->
+        <div id="results" class="hidden">
+            <!-- Molecule Views (2D & 3D side-by-side) -->
+            <div class="visualization-grid">
+                <!-- 2D View -->
+                <section class="result-card glass-card structure-card">
+                    <div class="card-header">
+                        <h2>🧪 Công thức cấu tạo 2D</h2>
+                        <span class="badge badge-info">RDKit Vector SVG</span>
+                    </div>
+                    <div id="molecule-container" class="mol-container-2d"></div>
+                </section>
+
+                <!-- 3D View -->
+                <section class="result-card glass-card structure-card">
+                    <div class="card-header">
+                        <h2>🧊 Cấu trúc không gian 3D</h2>
+                        <div class="3d-controls">
+                            <button id="spin-btn" class="mini-btn">Tự động xoay</button>
+                            <span class="badge badge-info">3Dmol.js WebGL</span>
+                        </div>
+                    </div>
+                    <div class="mol-container-3d-wrapper">
+                        <div id="molecule-3d-container" class="mol-container-3d"></div>
+                        <div id="loading-3d" class="loading-overlay-3d hidden">
+                            <span class="spinner-3d"></span>
+                            <span class="loading-text-3d">Đang đồng bộ tọa độ 3D...</span>
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- QED & BBB Gauge Section -->
+            <div class="metrics-grid">
+                <!-- QED Score Card -->
+                <section class="result-card glass-card qed-card">
+                    <h2>🎯 Chỉ số QED (Drug-likeness)</h2>
+                    <div class="qed-radial-container">
+                        <svg class="radial-progress" viewBox="0 0 120 120">
+                            <circle class="radial-bg" cx="60" cy="60" r="54"></circle>
+                            <circle class="radial-bar" cx="60" cy="60" r="54" style="stroke-dasharray: 339.292; stroke-dashoffset: 339.292;"></circle>
+                        </svg>
+                        <div class="qed-val-wrapper">
+                            <span id="qed-value">0.00</span>
+                            <span id="qed-level">Trung bình</span>
+                        </div>
+                    </div>
+                    <p class="metric-desc">Đánh giá độ giống thuốc tổng quan (từ 0 đến 1) tích hợp từ 8 tính chất vật lý hóa học.</p>
+                </section>
+
+                <!-- Drug Bioavailability Overview Table -->
+                <section class="result-card glass-card properties-card">
+                    <h2>📊 Tính chất lý hóa cốt lõi</h2>
+                    <div class="table-wrap">
+                        <table id="properties-table">
+                            <thead>
+                                <tr>
+                                    <th>Thông số</th>
+                                    <th>Giá trị tính toán</th>
+                                    <th>Trạng thái</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Rules Grid -->
+            <div class="rules-grid">
+                <!-- Lipinski Card -->
+                <div class="rule-box glass-card" id="lipinski-card">
+                    <div class="rule-header">
+                        <span class="rule-icon">🛡️</span>
+                        <h3>Quy tắc Lipinski (Rule of 5)</h3>
+                        <span id="badge-lipinski" class="rule-badge">Đang phân tích</span>
+                    </div>
+                    <div class="rule-content">
+                        <p class="rule-summary" id="lipinski-summary"></p>
+                        <ul class="rule-details-list" id="lipinski-details"></ul>
+                    </div>
+                </div>
+
+                <!-- Veber Card -->
+                <div class="rule-box glass-card" id="veber-card">
+                    <div class="rule-header">
+                        <span class="rule-icon">📐</span>
+                        <h3>Quy tắc Veber (Tính thấm ruột)</h3>
+                        <span id="badge-veber" class="rule-badge">Đang phân tích</span>
+                    </div>
+                    <div class="rule-content">
+                        <p class="rule-summary" id="veber-summary"></p>
+                        <ul class="rule-details-list" id="veber-details"></ul>
+                    </div>
+                </div>
+
+                <!-- Egan Card -->
+                <div class="rule-box glass-card" id="egan-card">
+                    <div class="rule-header">
+                        <span class="rule-icon">💧</span>
+                        <h3>Quy tắc Egan (Khả năng hấp thu)</h3>
+                        <span id="badge-egan" class="rule-badge">Đang phân tích</span>
+                    </div>
+                    <div class="rule-content">
+                        <p class="rule-summary" id="egan-summary"></p>
+                        <ul class="rule-details-list" id="egan-details"></ul>
+                    </div>
+                </div>
+
+                <!-- BBB Card -->
+                <div class="rule-box glass-card" id="bbb-card">
+                    <div class="rule-header">
+                        <span class="rule-icon">🧠</span>
+                        <h3>Hàng rào máu não (BBB)</h3>
+                        <span id="badge-bbb" class="rule-badge">Đang phân tích</span>
+                    </div>
+                    <div class="rule-content">
+                        <p class="rule-summary" id="bbb-summary"></p>
+                        <ul class="rule-details-list" id="bbb-details"></ul>
+                    </div>
+                </div>
+
+                <!-- PAINS Card -->
+                <div class="rule-box glass-card" id="pains-card">
+                    <div class="rule-header">
+                        <span class="rule-icon">⚠️</span>
+                        <h3>Bộ lọc PAINS (Chất gây nhiễu)</h3>
+                        <span id="badge-pains" class="rule-badge">Đang phân tích</span>
+                    </div>
+                    <div class="rule-content">
+                        <p class="rule-summary" id="pains-summary"></p>
+                        <div id="pains-list" class="pains-list-container"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Conclusion & Medical Potential -->
+            <section class="result-card glass-card conclusion-section">
+                <div class="conclusion-header">
+                    <span class="conclusion-icon">💡</span>
+                    <h2>Kết luận & Đánh giá Tiềm năng Dược lý</h2>
+                </div>
+                <div class="conclusion-body">
+                    <div class="conclusion-box" id="clinical-verdict-box">
+                        <h4 id="verdict-title">Đánh giá chung khả năng làm thuốc: <span id="verdict-badge">Đang kết luận...</span></h4>
+                        <p id="verdict-text"></p>
+                    </div>
+                    <div class="application-grid">
+                        <div class="app-card">
+                            <h5>💊 Đường dùng thuốc tối ưu (Route of Administration)</h5>
+                            <p id="app-route-text"></p>
+                        </div>
+                        <div class="app-card">
+                            <h5>🎯 Phạm vi đích tác động (Target Scope)</h5>
+                            <p id="app-target-text"></p>
+                        </div>
+                        <div class="app-card">
+                            <h5>🛠️ Đề xuất cải tiến & Phát triển (Lead Optimization)</h5>
+                            <p id="app-optimization-text"></p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <footer>
+        <p>Hệ thống Hóa Tin học phục vụ nghiên cứu & giảng dạy &copy; 2026. Lập trình bởi Đặng Việt Thắng (MSSV: 20231364).</p>
+        <p class="footer-sub">Nhân tính toán: RDKit.js &amp; 3Dmol.js — Toàn bộ thuật toán chạy trực tiếp trên trình duyệt client.</p>
+    </footer>
+
+    <!-- Load data files first, then logic -->
+    <script src="alerts_data.js"></script>
+    <script src="pains_data.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
